@@ -1,0 +1,19 @@
+LoopGuard Software License & Distribution Terms
+Copyright (c) 2026 LoopGuard. All rights reserved.
+
+1. Read-Only Audit & 14-Day Trial
+   You may download, verify, install, and run the unmodified LoopGuard native binaries free of charge for:
+   (a) unlimited local read-only token waste profiling (`loopguard scan` and `loopguard dashboard`), and
+   (b) one 14-day evaluation trial per workstation of the local `127.0.0.1` circuit breaker (`loopguard trial start`).
+
+2. Commercial License Tiers
+   Continued active circuit-breaker interception (`soft-pause`, `hard-cap`, `shadow`, and USD session caps) after the 14-day trial requires a valid offline Ed25519 license key (`loopguard activate <KEY>`):
+   - Solo Annual: 1 workstation (unlimited concurrent terminals/sessions on that machine) while active.
+   - Solo v1 Perpetual: 1 workstation, perpetual local use of LoopGuard v1.x + 1 year of v1.x binary updates.
+   - Team Annual / Team v1 Perpetual: Up to 10 workstations within a single organization.
+
+3. Restrictions
+   You may not reverse-engineer, patch, redistribute modified binaries, or circumvent cryptographic license verification. Installer scripts (`install.sh` and `install.ps1`) and static documentation in the public release repository are provided under the MIT License for transparent inspection and verification.
+
+4. No Warranty & Fail-Open Design
+   LoopGuard is provided "AS IS", without warranty of any kind. See site/terms.html and site/refund.html for full terms and our 30-day no-questions-asked refund policy.

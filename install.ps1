@@ -7,12 +7,17 @@ function Fail-Install([string]$Message, [int]$Code = 1) {
     exit $Code
 }
 
-$RawVersion = if ($env:LOOPGUARD_VERSION) { $env:LOOPGUARD_VERSION } else { "v1.0.0" }
+$RawVersion = if ($env:LOOPGUARD_VERSION) { $env:LOOPGUARD_VERSION } else { "v1.0.1" }
 if ($RawVersion -notmatch '\Av?\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?\z') {
     Fail-Install "Invalid LOOPGUARD_VERSION syntax: $RawVersion"
 }
 $CleanVersion = $RawVersion.TrimStart('v', 'V')
 $TagVersion = "v$CleanVersion"
+
+$PathScope = if ($env:LOOPGUARD_PATH_SCOPE) { $env:LOOPGUARD_PATH_SCOPE } else { "User" }
+if ($PathScope -notin @("User", "Process")) {
+    Fail-Install "Invalid LOOPGUARD_PATH_SCOPE (expected User or Process): $PathScope"
+}
 
 $RawArch = if ($env:LOOPGUARD_ARCH_OVERRIDE) {
     $env:LOOPGUARD_ARCH_OVERRIDE
@@ -152,7 +157,22 @@ try {
 
         New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
         $TmpExe = Join-Path $InstallDir (".loopguard.exe." + [System.Guid]::NewGuid().ToString("N") + ".tmp")
-        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($MatchedEntry, $TmpExe, $true)
+        $EntryStream = $MatchedEntry.Open()
+        try {
+            $FileStream = [System.IO.File]::Open(
+                $TmpExe,
+                [System.IO.FileMode]::Create,
+                [System.IO.FileAccess]::Write,
+                [System.IO.FileShare]::None
+            )
+            try {
+                $EntryStream.CopyTo($FileStream)
+            } finally {
+                $FileStream.Dispose()
+            }
+        } finally {
+            $EntryStream.Dispose()
+        }
     } finally {
         $Zip.Dispose()
     }
@@ -161,18 +181,55 @@ try {
     Write-Output "Installed LoopGuard $TagVersion ($Target) to $DestExe"
 
     $PathSep = [System.IO.Path]::PathSeparator
-    $CurrentPathEntries = if ($env:PATH) { $env:PATH.Split($PathSep) } else { @() }
     $NormalizedInstall = $InstallDir.TrimEnd('\', '/')
-    $InPath = $false
-    foreach ($Entry in $CurrentPathEntries) {
-        if ($Entry.TrimEnd('\', '/') -ieq $NormalizedInstall) {
-            $InPath = $true
-            break
+    $UnsafePathChars = ($NormalizedInstall -match '[;"\r\n]')
+
+    function Test-PathListContains([string]$PathList, [string]$Dir) {
+        if ([string]::IsNullOrEmpty($PathList)) { return $false }
+        foreach ($Entry in $PathList.Split($PathSep)) {
+            if ([Environment]::ExpandEnvironmentVariables($Entry).TrimEnd('\', '/') -ieq $Dir) {
+                return $true
+            }
         }
+        return $false
     }
-    if (-not $InPath) {
-        Write-Output "Add $InstallDir to your PATH (profile was not modified automatically):"
-        Write-Output "  `$env:PATH = `"$InstallDir$PathSep`$env:PATH`""
+
+    if (-not $UnsafePathChars -and -not (Test-PathListContains $env:PATH $NormalizedInstall)) {
+        $env:PATH = "$NormalizedInstall$PathSep$env:PATH"
+    }
+
+    if ($env:LOOPGUARD_NO_MODIFY_PATH -eq "1" -or $UnsafePathChars) {
+        Write-Output "Skipped persistent PATH registration. Add $NormalizedInstall to your user PATH manually."
+    } elseif ($PathScope -eq "Process") {
+        Write-Output "Added $NormalizedInstall to PATH for this session only (LOOPGUARD_PATH_SCOPE=Process)."
+    } elseif ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
+        Write-Output "Add $NormalizedInstall to your PATH in your shell profile to use 'loopguard' in new terminals."
+    } else {
+        $RegSubKey = if ($env:LOOPGUARD_REGISTRY_KEY_OVERRIDE) { $env:LOOPGUARD_REGISTRY_KEY_OVERRIDE } else { "Environment" }
+        $EnvKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($RegSubKey, $true)
+        if ($null -eq $EnvKey) {
+            $EnvKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($RegSubKey)
+        }
+        try {
+            $RawUserPath = [string]$EnvKey.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if (Test-PathListContains $RawUserPath $NormalizedInstall) {
+                Write-Output "$NormalizedInstall is already on your user PATH."
+            } else {
+                $NewUserPath = if ([string]::IsNullOrEmpty($RawUserPath)) {
+                    $NormalizedInstall
+                } else {
+                    "$NormalizedInstall;" + $RawUserPath.TrimStart(';')
+                }
+                $EnvKey.SetValue("Path", $NewUserPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+                if (-not $env:LOOPGUARD_REGISTRY_KEY_OVERRIDE) {
+                    [Environment]::SetEnvironmentVariable("LOOPGUARD_PATH_REFRESH", "1", "User")
+                    [Environment]::SetEnvironmentVariable("LOOPGUARD_PATH_REFRESH", $null, "User")
+                }
+                Write-Output "Added $NormalizedInstall to your user PATH (open a new terminal to use 'loopguard')."
+            }
+        } finally {
+            $EnvKey.Close()
+        }
     }
 } finally {
     if (Test-Path -LiteralPath $TempRoot) {

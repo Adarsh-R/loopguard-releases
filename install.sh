@@ -7,7 +7,7 @@ err() {
   printf 'loopguard install.sh: error: %s\n' "$1" >&2
 }
 
-RAW_VERSION="${LOOPGUARD_VERSION:-v1.0.0}"
+RAW_VERSION="${LOOPGUARD_VERSION:-v1.0.1}"
 NL='
 '
 case "$RAW_VERSION" in
@@ -106,6 +106,7 @@ if [ -f "$DEST_BIN" ]; then
   UPG_RC=0
   "$DEST_BIN" check-upgrade --target-version "$TAG_VERSION" >/dev/null || UPG_RC=$?
   if [ "$UPG_RC" -eq 3 ]; then
+    err "solo_v1 1-year updates window expired; existing v1.x binary preserved (still works forever)."
     exit 3
   fi
 fi
@@ -227,11 +228,80 @@ chmod 0755 "$TMP_DEST"
 mv -f "$TMP_DEST" "$DEST_BIN"
 
 printf 'Installed LoopGuard %s (%s) to %s\n' "$TAG_VERSION" "$TARGET" "$DEST_BIN"
+
 case ":${PATH:-}:" in
   *":${INSTALL_DIR}:"*)
-    ;;
-  *)
-    printf 'Add %s to your PATH (shell profile was not modified):\n' "$INSTALL_DIR"
-    printf '  export PATH="%s:$PATH"\n' "$INSTALL_DIR"
+    exit 0
     ;;
 esac
+
+SHELL_NAME="$(basename "${SHELL:-sh}")"
+case "$SHELL_NAME" in
+  zsh)
+    PROFILE_FILE="${ZDOTDIR:-$HOME}/.zshrc"
+    PATH_LINE="export PATH=\"${INSTALL_DIR}:\$PATH\""
+    ;;
+  bash)
+    if [ "$NORM_OS" = "darwin" ]; then
+      PROFILE_FILE="${HOME}/.bash_profile"
+    else
+      PROFILE_FILE="${HOME}/.bashrc"
+    fi
+    PATH_LINE="export PATH=\"${INSTALL_DIR}:\$PATH\""
+    ;;
+  fish)
+    PROFILE_FILE="${HOME}/.config/fish/conf.d/loopguard.fish"
+    PATH_LINE="fish_add_path -g \"${INSTALL_DIR}\""
+    ;;
+  *)
+    PROFILE_FILE="${HOME}/.profile"
+    PATH_LINE="export PATH=\"${INSTALL_DIR}:\$PATH\""
+    ;;
+esac
+
+print_manual_path_hint() {
+  printf 'Add %s to your PATH permanently by running:\n' "$INSTALL_DIR"
+  printf "  echo '%s' >> \"%s\"\n" "$PATH_LINE" "$PROFILE_FILE"
+  printf 'Then open a new terminal (or run: %s)\n' "$PATH_LINE"
+}
+
+MODIFY_PATH="ask"
+if [ "${LOOPGUARD_NO_MODIFY_PATH:-0}" = "1" ]; then
+  MODIFY_PATH="no"
+elif [ "${LOOPGUARD_MODIFY_PATH:-0}" = "1" ]; then
+  MODIFY_PATH="yes"
+fi
+
+case "$INSTALL_DIR" in
+  *"$NL"* | *'"'* | *"'"* | *'$'* | *'`'* | *'\'* | *';'*)
+    MODIFY_PATH="no"
+    ;;
+esac
+
+if [ "$MODIFY_PATH" = "ask" ]; then
+  MODIFY_PATH="no"
+  if [ -t 1 ] && { : </dev/tty; } 2>/dev/null; then
+    printf 'Add %s to your PATH in %s? [Y/n] ' "$INSTALL_DIR" "$PROFILE_FILE"
+    REPLY=""
+    read -r REPLY </dev/tty || REPLY="n"
+    case "$REPLY" in
+      "" | y | Y | yes | YES | Yes)
+        MODIFY_PATH="yes"
+        ;;
+    esac
+  fi
+fi
+
+if [ "$MODIFY_PATH" = "yes" ]; then
+  if [ -f "$PROFILE_FILE" ] && grep -Fq "# >>> loopguard PATH >>>" "$PROFILE_FILE" 2>/dev/null; then
+    printf '%s already configures the LoopGuard PATH; open a new terminal.\n' "$PROFILE_FILE"
+  elif mkdir -p "$(dirname "$PROFILE_FILE")" 2>/dev/null \
+    && printf '\n# >>> loopguard PATH >>>\n%s\n# <<< loopguard PATH <<<\n' "$PATH_LINE" >>"$PROFILE_FILE"; then
+    printf 'Added %s to PATH in %s (open a new terminal to use loopguard).\n' "$INSTALL_DIR" "$PROFILE_FILE"
+  else
+    err "could not update ${PROFILE_FILE}"
+    print_manual_path_hint
+  fi
+else
+  print_manual_path_hint
+fi
