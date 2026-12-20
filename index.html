@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>LoopGuard — A Local Fuse Box for AI Coding Agents</title>
+  <meta name="description" content="100% local-first CLI token profiler & 127.0.0.1 circuit breaker for Claude Code and Codex. Stop stuck retry loops before they burn $150 overnight or drain your 5-hour quota.">
+  <!--
+    FOUNDER CONFIG NOTES (Swap href URLs below once Dodo Payments & custom domain are live):
+      CHECKOUT_SOLO_ANNUAL_URL -> Replace #buy-solo-annual href
+      CHECKOUT_SOLO_V1_URL     -> Replace #buy-solo-v1 href
+      SUPPORT_EMAIL            -> Replace support@loopguard.dev
+  -->
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #111827;
+      --panel-alt: #161f33;
+      --border: #24324d;
+      --text: #f3f6fc;
+      --muted: #9fb0cc;
+      --accent: #34d399;
+      --accent-dim: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 2rem;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .brand {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 1.2rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 999px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.8rem;
+      font-family: var(--mono);
+    }
+    .hero {
+      padding: 3.25rem 0 2.5rem;
+    }
+    h1 {
+      font-size: clamp(1.9rem, 4vw, 2.85rem);
+      line-height: 1.18;
+      margin: 0.85rem 0 1rem;
+      letter-spacing: -0.025em;
+    }
+    .lead {
+      font-size: 1.12rem;
+      color: var(--muted);
+      max-width: 820px;
+      margin: 0 0 1.75rem;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-bottom: 2rem;
+    }
+    .pill {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .terminal {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      line-height: 1.55;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    }
+    .terminal pre {
+      margin: 0;
+      white-space: pre;
+      color: #dbe6fa;
+    }
+    .c-dim { color: #6f83a6; }
+    .c-ok { color: var(--accent); }
+    .c-warn { color: var(--warn); }
+    .c-bad { color: var(--danger); }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+      margin: 2.75rem 0;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.4rem;
+    }
+    .card h3 {
+      margin: 0 0 0.5rem;
+      font-size: 1.08rem;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+    h2 {
+      font-size: 1.65rem;
+      margin: 3rem 0 0.5rem;
+      letter-spacing: -0.015em;
+    }
+    .sub {
+      color: var(--muted);
+      margin: 0 0 1.75rem;
+    }
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.15rem;
+    }
+    .price-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .price-card.featured {
+      background: var(--panel-alt);
+      border-color: var(--accent);
+    }
+    .tier-name {
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .price {
+      font-size: 2rem;
+      font-weight: 700;
+      margin: 0.4rem 0 0.25rem;
+    }
+    .price span {
+      font-size: 0.9rem;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .price-card ul {
+      padding-left: 1.15rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 1rem 0 1.5rem;
+    }
+    .price-card li { margin-bottom: 0.45rem; }
+    .btn {
+      display: block;
+      text-align: center;
+      padding: 0.7rem 1rem;
+      border-radius: 7px;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 0.92rem;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: #1c2842;
+    }
+    .btn.primary {
+      background: var(--accent);
+      color: #062117;
+      border-color: var(--accent);
+    }
+    code {
+      font-family: var(--mono);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      font-size: 0.86em;
+    }
+    footer {
+      margin-top: 3.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.86rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#top">LoopGuard v1.0</a>
+      <span class="badge">100% Local &bull; Zero Cloud &bull; Linux / macOS / Windows</span>
+    </header>
+
+    <section class="hero" id="top">
+      <span class="badge">Local Fuse Box for Claude Code &amp; Codex CLI</span>
+      <h1>A Local Fuse Box for AI Coding Agents &mdash; Stop Stuck Loops Before They Burn $150 Overnight or Drain Your 5-Hour Quota.</h1>
+      <p class="lead">
+        100% local-first CLI token profiler &amp; <code>127.0.0.1:4319</code> circuit breaker. Trips the fuse on runaway retry loops and duplicate giant file reads without mutating your prompt history or breaking your 90% prompt-cache discount.
+      </p>
+
+      <div class="pills">
+        <span class="pill">Zero code or prompts leave your machine</span>
+        <span class="pill">&lt;20ms fail-open guarantee (never breaks your shell)</span>
+        <span class="pill">Native compiled binary &mdash; zero Python required</span>
+        <span class="pill">No monthly subscription fatigue</span>
+      </div>
+
+      <div class="terminal" aria-label="LoopGuard Quickstart Terminal">
+<pre><span class="c-dim"># 1. Install precompiled native binary (SHA-256 verified, Linux &amp; macOS)</span>
+<span class="c-ok">$</span> curl -fsSL https://raw.githubusercontent.com/Adarsh-R/loopguard-releases/main/install.sh | sh
+<span class="c-dim"># Windows PowerShell: irm https://raw.githubusercontent.com/Adarsh-R/loopguard-releases/main/install.ps1 | iex</span>
+
+<span class="c-dim"># 2. Audit your last 14 days of local agent logs (Read-only, $0 forever)</span>
+<span class="c-ok">$</span> loopguard scan --days 14
+LoopGuard Scan (last 14d | scanned: 18, cached: 0)
+SESSION          │ AGENT       │       TOKENS │        COST │   WASTE TOK │    WASTE $ │ FINDINGS
+─────────────────┼─────────────┼──────────────┼─────────────┼─────────────┼────────────┼──────────
+sess-auth-8f92a1 │ claude-code │    4,820,400 │      $38.40 │   1,940,000 │     $14.85 │ re:4 dup:2
+rollout-2026-12  │ codex       │    2,110,000 │      $11.20 │     610,000 │      $3.10 │ re:2 spk:1
+─────────────────┼─────────────┼──────────────┼─────────────┼─────────────┼────────────┼──────────
+TOTAL (18)       │ -           │   19,450,200 │     $142.60 │   6,120,000 │     $46.20 │ re:9 dup:5
+
+<span class="c-dim"># 3. Start your 14-day zero-card trial &amp; protect any coding agent on 127.0.0.1</span>
+<span class="c-ok">$</span> loopguard trial start
+Started 14-day LoopGuard trial. Zero card required.
+<span class="c-ok">$</span> loopguard run claude</pre>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <div class="card">
+        <h3>Cache-Safe Soft Pause</h3>
+        <p>When an agent hits the exact same normalized test failure 3 times with zero code edits, LoopGuard returns a clean assistant pause turn so the agent stops burning quota and waits for your guidance.</p>
+      </div>
+      <div class="card">
+        <h3>Strict Fail-Open Design</h3>
+        <p><code>loopguard run</code> checks <code>127.0.0.1:4319/health</code> in under 20ms. If stopped, expired, or faulted, your coding agent runs untouched with zero lockout and zero lost work.</p>
+      </div>
+      <div class="card">
+        <h3>Honest Cached-Token Math</h3>
+        <p>Prices uncached input, cache-read, cache-write, and output tokens separately offline, rendering Daily, Weekly, Monthly, and Cumulative savings in <code>~/.loopguard/dashboard.html</code>.</p>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <h2>Simple, Honest Pricing &mdash; Zero Monthly Subscriptions</h2>
+      <p class="sub">Start with a read-only audit or 14-day no-card circuit-breaker trial. Every paid license includes a 30-day no-questions-asked refund guarantee.</p>
+
+      <div class="pricing-grid">
+        <div class="price-card">
+          <div>
+            <div class="tier-name">Read-Only Audit</div>
+            <div class="price">$0 <span>/ forever</span></div>
+            <ul>
+              <li><code>loopguard scan [--days N]</code> offline log waste profiler</li>
+              <li><code>loopguard dashboard</code> offline local HTML report</li>
+              <li>100% read-only (does not intercept or stop live loops)</li>
+              <li>14-day no-card Pro trial via <code>loopguard trial start</code></li>
+            </ul>
+          </div>
+          <a class="btn" href="#top">Install &amp; Run Free Scan</a>
+        </div>
+
+        <div class="price-card">
+          <div>
+            <div class="tier-name">Solo Annual Pro</div>
+            <div class="price">$199 <span>/ year</span></div>
+            <ul>
+              <li>Live <code>127.0.0.1</code> circuit breaker (<code>loopguard run</code>)</li>
+              <li><code>soft-pause</code>, <code>hard-cap</code> &amp; <code>shadow</code> modes + USD session caps</li>
+              <li>1-workstation offline Ed25519 key (unlimited parallel terminals)</li>
+              <li>All binary updates &amp; support while active</li>
+            </ul>
+          </div>
+          <a class="btn" id="buy-solo-annual" href="mailto:support@loopguard.dev?subject=LoopGuard%20Solo%20Annual%20License%20(%24199%2Fyr)">Get Solo Annual ($199/yr)</a>
+        </div>
+
+        <div class="price-card featured">
+          <div>
+            <div class="tier-name">Solo v1 Perpetual</div>
+            <div class="price">$249 <span>/ once</span></div>
+            <ul>
+              <li>Pay once &mdash; keep LoopGuard v1.x running locally forever</li>
+              <li>Full live <code>127.0.0.1</code> circuit breaker &amp; USD budget caps</li>
+              <li>1 year of v1.x updates &amp; founder support included</li>
+              <li>Clean offline device migration via <code>loopguard deactivate</code></li>
+            </ul>
+          </div>
+          <a class="btn primary" id="buy-solo-v1" href="mailto:support@loopguard.dev?subject=LoopGuard%20Solo%20v1%20Perpetual%20License%20(%24249)">Buy Solo v1 Once ($249)</a>
+        </div>
+
+        <div class="price-card">
+          <div>
+            <div class="tier-name">Team Pack (10 Seats)</div>
+            <div class="price">$499 <span>/ year</span></div>
+            <ul>
+              <li>Offline multi-seat Ed25519 key for up to 10 developer machines</li>
+              <li>Zero cloud telemetry or code-egress servers (SOC2/air-gap friendly)</li>
+              <li><strong>Coming in v1.1:</strong> repo <code>.loopguard.toml</code> policies &amp; anonymized team rollups</li>
+              <li>Priority log-parser &amp; founder onboarding support</li>
+            </ul>
+          </div>
+          <a class="btn" id="buy-team" href="mailto:support@loopguard.dev?subject=LoopGuard%20Team%20Pack%20Early%20Access%20(%24499%2Fyr)">Request Team Pack ($499/yr)</a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>&copy; 2026 LoopGuard. 100% Local-First Engineering Tools.</span>
+      <span>Releases &amp; SHA256SUMS: <a href="https://github.com/Adarsh-R/loopguard-releases/releases">github.com/Adarsh-R/loopguard-releases</a></span>
+    </footer>
+  </div>
+</body>
+</html>
